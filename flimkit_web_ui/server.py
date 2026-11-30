@@ -57,6 +57,22 @@ def authorised(header):
     return hmac.compare_digest(given, expected)
 
 
+_LOCAL_HOSTS = ('127.0.0.1', 'localhost', '::1')
+
+
+def host_allowed(header):
+    if os.environ.get('FLIMKIT_WEB_PASSWORD', '') != '':
+        return True
+    if not header:
+        return True
+    header = header.strip().lower()
+    if header.startswith('['):
+        name = header[1:header.find(']')]
+    else:
+        name = header.split(':')[0]
+    return name in _LOCAL_HOSTS
+
+
 def make_handler(app):
 
     class Handler(BaseHTTPRequestHandler):
@@ -78,6 +94,9 @@ def make_handler(app):
             self._send(status, json.dumps(payload, default=str).encode('utf-8'), 'application/json')
 
         def _allowed(self):
+            if host_allowed(self.headers.get('Host')) == False:
+                self._send(403, b'Without a password FLIMKit only answers to localhost. Set FLIMKIT_WEB_PASSWORD to reach it from another address.', 'text/plain')
+                return False
             if authorised(self.headers.get('Authorization')) == True:
                 return True
             self._send(401, b'authentication required', 'text/plain',
@@ -124,6 +143,9 @@ def make_handler(app):
             length = int(self.headers.get('Content-Length', 0) or 0)
             raw = self.rfile.read(length)
             if self._allowed() == False:
+                return
+            if self.headers.get('X-FLIMKit') != '1':
+                self._send(403, b'missing X-FLIMKit header', 'text/plain')
                 return
             try:
                 payload = json.loads(raw or b'{}')

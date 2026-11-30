@@ -45,6 +45,8 @@ Files are chosen with a file browser in the page, which lists folders on the mac
 
 By default the server listens on `127.0.0.1` only and has no password. Anyone who can reach it can browse your files and run FLIMKit, so set a password before exposing it to any network.
 
+Without a password it only answers requests addressed to `localhost`, `127.0.0.1` or `[::1]`, so a web page you visit cannot reach it by renaming itself. Reaching it from another machine needs `FLIMKIT_WEB_PASSWORD`. Every POST also has to carry an `X-FLIMKit: 1` header, which the page sends and another site cannot.
+
 The address is read from the `plugin:web_ui` section of `~/.flimkit/config.json`:
 
 ```json
