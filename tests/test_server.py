@@ -29,9 +29,11 @@ def base():
     httpd.server_close()
 
 
-def request(url, body=None):
+def request(url, body=None, headers=None):
     data = None if body is None else json.dumps(body).encode('utf-8')
-    req = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'})
+    sent = {'Content-Type': 'application/json', 'X-FLIMKit': '1'}
+    sent.update(headers or {})
+    req = urllib.request.Request(url, data=data, headers={k: v for k, v in sent.items() if v is not None})
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             return resp.status, resp.headers, resp.read()
@@ -177,3 +179,28 @@ def test_a_taken_chosen_port_is_an_error(no_config, monkeypatch):
             server.bind(server.make_handler(None))
     finally:
         blocker.server_close()
+
+
+def test_post_without_the_page_header_is_refused(base, monkeypatch):
+    monkeypatch.delenv('FLIMKIT_WEB_PASSWORD', raising=False)
+    status, headers, body = request(base + '/api/action', {'name': 'about'}, {'X-FLIMKit': None})
+    assert status == 403
+
+
+def test_other_host_names_are_refused_without_a_password(base, monkeypatch):
+    monkeypatch.delenv('FLIMKIT_WEB_PASSWORD', raising=False)
+    assert request(base + '/api/state', headers={'Host': 'evil.example:8766'})[0] == 403
+    assert request(base + '/api/action', {'name': 'about'}, {'Host': 'evil.example'})[0] == 403
+
+
+@pytest.mark.parametrize('host, ok', [
+    ('localhost:8766', True), ('127.0.0.1', True), ('[::1]:8766', True),
+    ('evil.example', False), ('localhost.evil.example', False), ('192.168.1.5:14500', False)])
+def test_host_names_without_a_password(monkeypatch, host, ok):
+    monkeypatch.delenv('FLIMKIT_WEB_PASSWORD', raising=False)
+    assert server.host_allowed(host) == ok
+
+
+def test_any_host_name_is_fine_with_a_password(monkeypatch):
+    monkeypatch.setenv('FLIMKIT_WEB_PASSWORD', 's3cret')
+    assert server.host_allowed('nas.local:14500') == True
