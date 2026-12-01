@@ -7,6 +7,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from flimkit.plugins import plugin_config
+try:
+    from flimkit.plugins import get_setting, register_setting
+except ImportError:
+    # FLIMKit 0.15.1 and older: config.json and the environment only
+    get_setting = None
+    register_setting = None
 
 from . import api, bridge
 
@@ -24,14 +30,63 @@ _lock = threading.Lock()
 DEFAULT_PORT = 8766
 
 
+HOST_SETTING = 'web_ui.host'
+PORT_SETTING = 'web_ui.port'
+HOSTS = [('127.0.0.1', 'This computer only'),
+         ('0.0.0.0', 'Other computers too (needs FLIMKIT_WEB_PASSWORD)')]
+
+
+def register_settings():
+    # File > Preferences > Plugins; an address or port already in config.json is the default
+    if register_setting is None:
+        return
+    cfg = plugin_config('web_ui')
+    host = str(cfg.get('host', '127.0.0.1') or '127.0.0.1')
+    choices = list(HOSTS)
+    if host not in [v for v, _ in choices]:
+        choices.append((host, host + ' (from config.json)'))
+    register_setting(HOST_SETTING, 'Web UI accepts connections from', choices, default=host)
+    try:
+        port = int(cfg.get('port') or DEFAULT_PORT)
+    except (TypeError, ValueError):
+        port = DEFAULT_PORT
+    if port < 1 or port > 65535:
+        port = DEFAULT_PORT
+    register_setting(PORT_SETTING, 'Web UI port', kind='int', default=port,
+                     minimum=1, maximum=65535)
+
+
+def _setting(setting_id):
+    if get_setting is None:
+        return None
+    try:
+        return get_setting(setting_id)
+    except Exception:
+        return None
+
+
 def _chosen_port():
-    return os.environ.get('FLIMKIT_WEB_PORT') or plugin_config('web_ui').get('port')
+    # a chosen port is used as given; the default one moves if it is taken
+    env = os.environ.get('FLIMKIT_WEB_PORT')
+    if env:
+        return env
+    value = _setting(PORT_SETTING)
+    if value is not None:
+        return value if value != DEFAULT_PORT else None
+    return plugin_config('web_ui').get('port')
 
 
 def _address():
-    cfg = plugin_config('web_ui')
-    host = os.environ.get('FLIMKIT_WEB_HOST') or cfg.get('host', '127.0.0.1')
+    host = (os.environ.get('FLIMKIT_WEB_HOST') or _setting(HOST_SETTING)
+            or plugin_config('web_ui').get('host', '127.0.0.1'))
     return host, int(_chosen_port() or DEFAULT_PORT)
+
+
+def exposure_note(host):
+    if host in _LOCAL_HOSTS or os.environ.get('FLIMKIT_WEB_PASSWORD', '') != '':
+        return ''
+    return ('[web_ui] listening on ' + host + ' without FLIMKIT_WEB_PASSWORD: requests '
+            'from other computers are refused until a password is set')
 
 
 def url():
@@ -192,4 +247,7 @@ def start(app):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         _server = server
         print('[web_ui] serving ' + url())
+        note = exposure_note(server.server_address[0])
+        if note != '':
+            print(note)
         return server

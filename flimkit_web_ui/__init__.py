@@ -6,6 +6,8 @@ from . import server
 
 FLIMKIT_PLUGIN_API = 1
 
+server.register_settings()
+
 
 @startup(id='web_ui', order=900)
 def launch_web_ui(app):
