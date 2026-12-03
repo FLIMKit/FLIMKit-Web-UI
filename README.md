@@ -47,7 +47,9 @@ By default the server listens on `127.0.0.1` only and has no password. Anyone wh
 
 Without a password it only answers requests addressed to `localhost`, `127.0.0.1` or `[::1]`, so a web page you visit cannot reach it by renaming itself. Reaching it from another machine needs `FLIMKIT_WEB_PASSWORD`. Every POST also has to carry an `X-FLIMKit: 1` header, which the page sends and another site cannot.
 
-The address is read from the `plugin:web_ui` section of `~/.flimkit/config.json`:
+With FLIMKit after 0.15.1, choose the address in `File > Preferences... > Plugins`, under Plugin settings: **Web UI accepts connections from** (this computer only, or other computers too) and **Web UI port**. They apply the next time FLIMKit starts. Choosing other computers without `FLIMKIT_WEB_PASSWORD` set still refuses their requests, and the log says so. Port 8766 moves to a free port if it is taken; any other port is used as given.
+
+On older versions the address is read from the `plugin:web_ui` section of `~/.flimkit/config.json`, which also becomes the default for the two settings when you upgrade:
 
 ```json
 {
